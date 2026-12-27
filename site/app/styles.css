@@ -426,6 +426,7 @@ body {
    Cyan = derived view, distinct from the volt record. */
 .content > .next-card { margin-top: 0; }
 .next-card {
+  position: relative;
   background: linear-gradient(135deg, rgba(var(--cyan-rgb), 0.12), rgba(var(--cyan-rgb), 0.02) 70%);
   border: 1px solid rgba(var(--cyan-rgb), 0.35);
   border-radius: 14px;
@@ -460,6 +461,21 @@ body {
   font-size: 12.5px; color: var(--volt); font-weight: 600; line-height: 1.45;
 }
 .nc-wild span { color: var(--text-tertiary); font-weight: 500; }
+
+/* The card's menu: a 44px target around a small mark in the corner. */
+.nc-menu {
+  position: absolute; top: 0; right: 2px;
+  width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; border: none; font-family: inherit; cursor: pointer;
+}
+.nc-menu span { font-size: 20px; line-height: 1; color: var(--cyan); padding: 2px 6px 4px; border-radius: 8px; background: rgba(var(--cyan-rgb), 0.14); }
+.recs-sheet { width: 100%; max-width: 560px; max-height: 82dvh; overflow-y: auto; background: var(--surface); border-top: 1px solid var(--border); border-radius: 20px 20px 0 0; padding: 18px 18px calc(26px + var(--safe-bottom)); }
+.recs-title { font-size: 11px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+.recs-sub { font-size: 12.5px; color: var(--text-tertiary); line-height: 1.45; margin-bottom: 12px; }
+.recs-opt { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 14px; text-align: left; background: transparent; border: 1px solid var(--border); border-radius: 12px; color: var(--text-primary); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.recs-opt small { display: block; font-size: 12px; font-weight: 500; color: var(--text-tertiary); margin-top: 2px; }
+.recs-opt.quiet { text-align: center; color: var(--text-secondary); border-color: transparent; }
 .hist-lead {
   font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
   color: var(--text-secondary); margin: 12px 0 10px;
@@ -965,6 +981,22 @@ body {
   background: linear-gradient(90deg, rgba(255, 95, 168, 0.4), rgba(255, 158, 107, 0.5));
 }
 
+/* ── More: Logging. The recommendation switch and the silenced lifts ── */
+.rec-row { display: flex; align-items: center; gap: 12px; }
+.rec-main { flex: 1; min-width: 0; }
+.rec-name { font-size: 15px; font-weight: 700; }
+.rec-state { font-size: 12px; color: var(--text-tertiary); margin-top: 2px; }
+/* A 46 by 44 button that draws a 46 by 28 switch. */
+.switch { flex: none; position: relative; width: 46px; height: 44px; background: transparent; border: none; border-radius: 14px; cursor: pointer; }
+.switch::before { content: ''; position: absolute; top: 8px; left: 0; width: 46px; height: 28px; border-radius: 14px; background: var(--border); }
+.switch::after { content: ''; position: absolute; top: 11px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text-secondary); transition: left 0.15s; }
+.switch[aria-checked="true"]::before { background: rgba(var(--volt-rgb), 0.3); }
+.switch[aria-checked="true"]::after { left: 21px; background: var(--volt); }
+.sil-head { font-size: 11px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--text-secondary); margin: 14px 0 2px; }
+.sil-row { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); }
+.sil-row span { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.sil-show { flex: none; min-width: 44px; min-height: 44px; padding: 0 0 0 8px; background: transparent; border: none; font-family: inherit; font-size: 12px; font-weight: 700; color: var(--cyan); cursor: pointer; }
+
 /* ── More: Appearance picker ── */
 .theme-row { display: flex; gap: 10px; }
 .theme-chip {
@@ -999,7 +1031,7 @@ body {
 .ex-rec-block { margin: 12px 0 0; padding: 9px 12px 11px; background: var(--well); border-radius: var(--radius-sm); }
 .ex-rec-block .rl:first-of-type { padding-top: 0; }
 .ex-rec-head { font-size: 10.5px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.rec-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.72); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.72); display: flex; align-items: flex-end; justify-content: center; }
 .rec-sheet { width: 100%; max-width: 560px; max-height: 82dvh; overflow-y: auto; background: var(--surface); border: 1px solid rgba(var(--volt-rgb), 0.35); border-bottom: none; border-radius: 18px 18px 0 0; padding: 10px 16px calc(16px + var(--safe-bottom)); box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.6); }
 .rec-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--text-tertiary); margin: 0 auto 10px; }
 .rec-sheet-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--volt); margin-bottom: 4px; }

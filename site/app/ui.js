@@ -39,15 +39,24 @@ export function recordLine(rec, { lead = '', was = true } = {}) {
   return h('div', { class: 'rl' }, h('div', { class: 'rl-name' }, medal(), rec.type), of);
 }
 
+// A bottom sheet over a dimmed screen; a tap outside it or Escape closes it.
+// `build` is handed the close function and returns the sheet element.
+export function openSheet(build) {
+  const overlay = h('div', { class: 'sheet-overlay', onClick: (e) => { if (e.target === overlay) close(); } });
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  const sheet = build(close);
+  overlay.append(sheet);
+  document.body.appendChild(overlay);
+  return sheet;
+}
+
 // The session's records as a bottom sheet: the handle ("4 records") opens
 // this from the feed card and the session rollup. One row per record with
 // the exercise in the composition line, the value and the prior on the right.
 export function openRecordsSheet(doc, recs) {
   const s = doc.session;
-  const overlay = h('div', { class: 'rec-overlay', onClick: (e) => { if (e.target === overlay) close(); } });
-  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', onKey);
   const n = recs.length;
   const rows = recs.map((r) => h('div', { class: 'rs-row' },
     h('div', { class: 'rs-l' },
@@ -56,14 +65,13 @@ export function openRecordsSheet(doc, recs) {
     h('div', { class: 'rs-r' },
       h('div', { class: 'rs-val' }, recordValue(r)),
       r.was != null ? h('div', { class: 'rs-date' }, `was ${recordValue(r, r.was)} · ${fmtShortDate(r.wasDate)}`) : null)));
-  overlay.append(h('div', { class: 'rec-sheet' },
+  openSheet((close) => h('div', { class: 'rec-sheet' },
     h('div', { class: 'rec-grab' }),
     h('div', { class: 'rec-sheet-h' },
       h('span', { class: 't' }, medal(), `${formatLongDate(s.started_at)}${s.split_type ? ' · ' + s.split_type : ''} · ${n} record${n === 1 ? '' : 's'}`),
       h('button', { class: 'rec-close', onClick: close }, 'Close')),
     h('div', { class: 'rec-sheet-sub' }, 'Lifetime. A match is not a record.'),
     h('div', { class: 'rec-sheet-list' }, ...rows)));
-  document.body.appendChild(overlay);
 }
 
 export function bottomNav(active, ctx) {
@@ -88,6 +96,21 @@ export function getBodyweight() {
     const b = JSON.parse(localStorage.getItem('atomic-bodyweight'));
     return b && b.v > 0 ? b : null;
   } catch (_) { return null; }
+}
+
+// ── Weight recommendations ─────────────────────────────────────────────────
+// The master switch is a device setting, like the theme. One lift's own
+// silence rides its profile instead (library.js setNextHidden).
+export function recsOn() {
+  try { return localStorage.getItem('atomic-recs') !== 'off'; }
+  catch (_) { return true; }
+}
+
+export function setRecsOn(on) {
+  try {
+    if (on) localStorage.removeItem('atomic-recs');
+    else localStorage.setItem('atomic-recs', 'off');
+  } catch (_) { /* device pref only */ }
 }
 
 // ── Standards lens: sex + age ──────────────────────────────────────────────

@@ -2,14 +2,14 @@
 // drill into a set's per-rep detail, and a History tab showing this exercise
 // across earlier sessions. Timed work (bike, ropes) logs duration sets instead.
 import { h, clear } from '../dom.js';
-import { bottomNav, formatLongDate, fmtDuration, medal, recordLine } from '../ui.js';
+import { bottomNav, formatLongDate, fmtDuration, medal, recordLine, openSheet, toast, recsOn, setRecsOn } from '../ui.js';
 import {
   findExercise, addSet, setSummary, exerciseSetSummary,
   isDurationSet, setDuration, addDurationSet, localISO,
 } from '../model.js';
 import { normalizeName, resolvePlan, fmtRest, fmtRir } from '../plan.js';
 import { recordMoments } from '../rollups.js';
-import { exerciseStatsBlock } from './library.js';
+import { exerciseStatsBlock, setNextHidden } from './library.js';
 
 export async function renderExercise(ctx, sessionId, exerciseId) {
   const doc = await ctx.store.getSession(sessionId);
@@ -38,7 +38,33 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
   const profile = await ctx.store.getProfile(normalizeName(ex.display_name));
   const plan = resolvePlan(profile);
 
-  const { pane: histPane, count: histCount, lastPast, next } = await buildHistoryPane(ctx, doc, ex, (n) => applySuggestion(n), plan);
+  // The Next card shows unless recommendations are off on this device or this
+  // lift is silenced. Off means absent: no card on either tab, nothing in its
+  // place, and no suggestion stamped.
+  let cardShown = recsOn() && !(profile && profile.next_hidden);
+  const cards = [];
+  function makeCard(n) {
+    if (!cardShown) return null;
+    const card = nextCard(n, applySuggestion, openCardMenu);
+    cards.push(card);
+    return card;
+  }
+  function removeCards(message) {
+    cardShown = false;
+    cards.forEach((c) => c.remove());
+    toast(message);
+  }
+  function openCardMenu() {
+    openRecsMenu(ex.display_name, async () => {
+      await setNextHidden(ctx.store, ex.display_name, true);
+      removeCards('Hidden for this lift. More brings it back.');
+    }, () => {
+      setRecsOn(false);
+      removeCards('Recommendations are off. More turns them back on.');
+    });
+  }
+
+  const { pane: histPane, count: histCount, lastPast, next } = await buildHistoryPane(ctx, doc, ex, plan, makeCard);
   histPane.hidden = true;
 
   // Apply: load the suggestion into the input row, lay out planned rows at
@@ -78,8 +104,8 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
   // Prediction ledger: the first time a set is logged, stamp the suggestion
   // that was live. Stored as a fact (with its rule version) so later analysis
   // can compare what the app said against what actually happened — even
-  // after the rule itself evolves.
-  const stampSuggestion = () => {
+  // after the rule itself evolves. `added` is how many sets just went in.
+  const stampSuggestion = (added = 1) => {
     if (ex._extra && ex._extra.atomic && ex._extra.atomic.suggestion) return;
     // Muscles are record data, not prescription: they go in the WODIS core
     // field (exercise.muscle_groups) so the file stays self-describing.
@@ -99,6 +125,9 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
         at: localISO(new Date()),
       };
     }
+    // Only a card that was there to be read is a prediction: it has to be
+    // showing, and these have to be the exercise's first sets.
+    if (!cardShown || ex.sets.length > added) return;
     if (!next || next.load == null) return;
     ex._extra.atomic.suggestion = {
       label: next.label, load: next.load,
@@ -110,7 +139,7 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
   // The recommendation greets you on the Log tab while nothing is logged yet;
   // once a set exists (or a plan is laid out) it steps aside. History keeps
   // its copy permanently.
-  const logNextCard = next ? nextCard(next, (n) => applySuggestion(n)) : null;
+  const logNextCard = next ? makeCard(next) : null;
   function updateLogCard() {
     if (logNextCard) logNextCard.hidden = !!(ex.sets.length || currentPlan());
   }
@@ -297,7 +326,7 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
     if (!secs) { minIn.focus(); return; }
     const count = Math.max(1, parseInt(cntIn.value, 10) || 1);
     for (let i = 0; i < count; i++) addDurationSet(ex, secs);
-    stampSuggestion();
+    stampSuggestion(count);
     await ctx.store.saveSession(doc);
     renderBody();
     updateSetNums();
@@ -427,7 +456,7 @@ function exerciseNote(ctx, doc, ex) {
 
 // ── History tab: this exercise across earlier sessions, newest first ────────
 
-async function buildHistoryPane(ctx, doc, ex, onApply, plan) {
+async function buildHistoryPane(ctx, doc, ex, plan, makeCard) {
   const all = await ctx.store.allSessions();
   const name = (ex.display_name || '').trim().toLowerCase();
   const t0 = Date.parse(doc.session.started_at);
@@ -444,7 +473,8 @@ async function buildHistoryPane(ctx, doc, ex, onApply, plan) {
     return { pane, count: 0, lastPast };
   }
   const next = computeNext(hist, plan);
-  if (next) pane.append(nextCard(next, onApply));
+  const card = next && makeCard(next);
+  if (card) pane.append(card);
   pane.append(h('div', { class: 'hist-lead' },
     'This exercise · ', h('strong', {}, `${hist.length} session${hist.length !== 1 ? 's' : ''}`), ' on record'));
   hist.forEach((x, i) => pane.append(histCard(x.s, x.past, i === 0)));
@@ -589,22 +619,43 @@ function computeNext(hist, plan) {
 }
 
 // Design D: scoreboard verdict + wildcard permission line + Apply.
-function nextCard(n, onApply) {
+function nextCard(n, onApply, onMenu) {
   const verdict = {
     'Progress': 'Go up', 'Repeat': 'Again', 'Hold': 'Hold', 'Too heavy': 'Go down',
     'Restart light': 'Ease in', 'Step back': 'Step back', 'Low confidence': 'Low confidence',
   }[n.label] || n.label;
   return h('div', { class: 'next-card' },
+    h('button', {
+      class: 'nc-menu', type: 'button', 'aria-label': 'Recommendation options', 'aria-haspopup': 'dialog', onClick: onMenu,
+    }, h('span', { 'aria-hidden': 'true' }, '⋯')),
     h('span', { class: 'nc-verdict' }, verdict),
     n.value ? h('div', { class: 'nc-val' }, n.value) : null,
     h('div', { class: 'nc-reason' }, n.reason),
-    n.load != null && onApply
+    n.load != null
       ? h('button', { class: 'nc-apply', onClick: () => onApply(n) }, `Apply ${n.value}`)
       : null,
     n.wild != null
       ? h('div', { class: 'nc-wild' }, `Bored of ${n.load}? Take ${n.wild} for a ride. `,
           h('span', {}, 'A heavy day you wanted beats a target you skipped.'))
       : null);
+}
+
+// The card's own menu: it is switched off from the place it speaks, for this
+// lift or for all of them.
+function openRecsMenu(exName, hideForLift, hideForAll) {
+  const sheet = openSheet((close) => {
+    const option = (label, sub, act) => h('button', {
+      class: 'recs-opt' + (act ? '' : ' quiet'), type: 'button',
+      onClick: () => { close(); if (act) act(); },
+    }, label, sub ? h('small', {}, sub) : null);
+    return h('div', { class: 'recs-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Recommendations' },
+      h('div', { class: 'recs-title' }, 'Recommendations'),
+      h('div', { class: 'recs-sub' }, 'Worked out from your own sets by a rule the card shows. Yours to switch off.'),
+      option(`Hide for ${exName}`, 'This lift only, wherever your record goes', hideForLift),
+      option('Hide for every exercise', 'This device only', hideForAll),
+      option('Keep showing'));
+  });
+  sheet.querySelector('button').focus({ preventScroll: true });
 }
 
 // A past exercise's notes: the in-app note, plus the verbatim original note

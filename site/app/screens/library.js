@@ -179,13 +179,26 @@ export async function renderLibrary(ctx) {
 
 // ── Profile: one exercise's metadata ────────────────────────────────────────
 
+// The profile an exercise has before anything was declared about it.
+const blankProfile = (exName) => ({
+  name: normalizeName(exName), display_name: exName, bucket: null, overrides: {}, muscles: { major: [], minor: [] }, notes: '',
+});
+
+// The Next card silenced for one lift, or brought back. The flag rides the
+// profile, so it syncs and exports with it.
+export async function setNextHidden(store, exName, hidden) {
+  const profile = (await store.getProfile(normalizeName(exName))) || blankProfile(exName);
+  if (hidden) profile.next_hidden = true;
+  else delete profile.next_hidden;
+  profile.updated_at = new Date().toISOString();
+  await store.saveProfile(profile);
+}
+
 export async function renderExerciseProfile(ctx, exName) {
   const key = normalizeName(exName);
   const rows = await aggregate(ctx);
   const rec = rows.find((r) => r.key === key);
-  const profile = (await ctx.store.getProfile(key)) || {
-    name: key, display_name: exName, bucket: null, overrides: {}, muscles: { major: [], minor: [] }, notes: '',
-  };
+  const profile = (await ctx.store.getProfile(key)) || blankProfile(exName);
 
   async function save() {
     profile.updated_at = new Date().toISOString();

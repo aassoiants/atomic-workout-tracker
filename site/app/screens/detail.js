@@ -1,7 +1,7 @@
 // Per-rep detail: each rep its own row with its own load and flags.
 // Failure maps to WODIS completed:false; assisted/partial are rep flags.
 import { h, clear } from '../dom.js';
-import { bottomNav } from '../ui.js';
+import { bottomNav, holdRow, rowHeld } from '../ui.js';
 import { findExercise, setReps, syncSet } from '../model.js';
 
 const FLAGS = [
@@ -57,8 +57,8 @@ export async function renderDetail(ctx, sessionId, exerciseId, setId) {
       h('span', { class: 'rep-num' }, String(i + 1)),
       h('div', { class: 'rep-weight-cell' }, h('span', { class: 'rep-weight' + (changed ? ' changed' : '') }, String(rep.load))),
       flagsCell,
-      h('div', { class: 'rep-more', html: '⋯', onClick: (e) => { e.stopPropagation(); togglePopover(row, rep, renderFlags); } }),
-      h('div', { class: 'rep-delete', html: '&#8722;', onClick: (e) => { e.stopPropagation(); deleteRep(rep); } }));
+      h('div', { class: 'rep-more', html: '⋯', onClick: (e) => { e.stopPropagation(); if (!rowHeld(rep)) togglePopover(row, rep, renderFlags); } }),
+      h('div', { class: 'rep-delete', html: '&#8722;', onClick: (e) => { e.stopPropagation(); if (!rowHeld(rep)) deleteRep(rep); } }));
     return row;
   }
 
@@ -100,7 +100,7 @@ export async function renderDetail(ctx, sessionId, exerciseId, setId) {
   refreshRows();
 
   const lastLoad = reps.length ? reps[reps.length - 1].load : set.load;
-  const weightInput = h('input', { class: 'input-field', type: 'number', inputmode: 'decimal', value: lastLoad });
+  const weightInput = h('input', { class: 'input-field', type: 'number', inputmode: 'decimal', value: lastLoad, onFocus: (e) => e.target.select() });
   const preselect = new Set();
   const tagRow = h('div', { class: 'tags' });
   FLAGS.forEach((f) => {
@@ -118,10 +118,13 @@ export async function renderDetail(ctx, sessionId, exerciseId, setId) {
     if (preselect.has('partial')) rep.partial = true;
     if (preselect.has('failure')) rep.completed = false;
     reps.push(rep);
+    holdRow(rep);
     rows.append(repRow(rep, reps.length - 1));
     renderTitle();
     repNext.textContent = String(reps.length + 1);
     weightInput.value = rep.load;
+    // Enter leaves the cursor in the box; select again so the next typing replaces.
+    if (document.activeElement === weightInput) weightInput.select();
     preselect.clear();
     tagRow.querySelectorAll('.tag').forEach((t) => t.classList.remove('active'));
     save();

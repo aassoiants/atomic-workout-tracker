@@ -1,5 +1,5 @@
 // Bootstrap + a tiny in-memory router. Each route renders one screen into #app.
-import { clear } from './dom.js';
+import { h, clear } from './dom.js';
 import * as store from './store.js';
 import { createSession, isLive, stripPlans } from './model.js';
 import { renderFeed } from './screens/feed.js';
@@ -9,7 +9,7 @@ import { renderDetail } from './screens/detail.js';
 import { renderLibrary, renderExerciseProfile } from './screens/library.js';
 import { renderStats } from './screens/stats.js';
 import { renderMore } from './screens/more.js';
-import { toast } from './ui.js';
+import { toast, bottomNav } from './ui.js';
 
 const root = document.getElementById('app');
 let route = { name: 'feed' };
@@ -96,8 +96,8 @@ const ctx = {
             if (plans) parts.push(`${plans} exercise plan${plans !== 1 ? 's' : ''}`);
             if (res.bodyweightsAdded) parts.push(`${res.bodyweightsAdded} weigh-in${res.bodyweightsAdded !== 1 ? 's' : ''}`);
             if (res.removed) parts.push(`${res.removed} deleted elsewhere`);
-            if (res.invalid) parts.push(`${res.invalid} unreadable skipped`);
-            toast(parts.length ? `Restored ${parts.join(' · ')}` : 'Already up to date');
+            const bad = res.invalid ? `${res.invalid} unreadable skipped` : '';
+            toast(parts.length ? `Restored ${[...parts, bad].filter(Boolean).join(' · ')}` : bad || 'Already up to date');
           }
           return;
         }
@@ -138,6 +138,9 @@ const ctx = {
 };
 
 async function render() {
+  // Leave any open box first: its edit saves on the way out, so the next screen
+  // reads the record with the edit in it and never writes over it.
+  if (document.activeElement) document.activeElement.blur();
   let node;
   try {
     if (route.name === 'session') node = await renderSession(ctx, route.sessionId);
@@ -170,12 +173,17 @@ function syncFab() {
   fab.style.display = ['feed', 'stats', 'library'].includes(route.name) ? '' : 'none';
 }
 
+// A record that cannot be read must not take the way out with it: the tabs
+// stay, and so does Export.
 function errorScreen(err) {
-  const div = document.createElement('div');
-  div.style.padding = '40px';
-  div.style.color = '#FF5252';
-  div.textContent = 'Something went wrong: ' + (err && err.message ? err.message : err);
-  return div;
+  const tab = route.name === 'exercise-profile' ? 'library'
+    : ['stats', 'library', 'more'].includes(route.name) ? route.name : 'feed';
+  return h('div', { class: 'screen' },
+    h('div', { class: 'screen-scroll' },
+      h('div', { class: 'empty-state' },
+        h('div', { style: 'color:#FF5252' }, 'Something went wrong: ' + (err && err.message ? err.message : err)),
+        h('button', { class: 'import-btn', onClick: () => ctx.exportWodis() }, 'Export'))),
+    bottomNav(tab, ctx));
 }
 
 // Clear empty in-progress sessions (started, nothing logged) left over from

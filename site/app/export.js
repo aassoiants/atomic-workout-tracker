@@ -11,7 +11,9 @@ import { normalizeName } from './plan.js';
 // note-only sessions stay local (they aren't valid WODIS on their own).
 export async function buildExportDocs(store) {
   return (await store.allSessions())
-    .filter((d) => d.session.exercises.length)
+    // Only an empty list is left out: a stored record too damaged to have one
+    // still leaves with the file, and Export never fails over it.
+    .filter((d) => d.session.exercises?.length !== 0)
     .sort((a, b) => Date.parse(a.session.started_at) - Date.parse(b.session.started_at))
     .map(toWODIS);
 }
@@ -96,7 +98,7 @@ export async function restoreWodis(store, text) {
       profilesUpdated: p.profilesUpdated,
       bodyweightsAdded: b.added,
       skipped: s.skipped + p.skipped,
-      invalid: s.invalid,
+      invalid: s.invalid + p.invalid,
     };
   }
   return restoreSessions(store, Array.isArray(parsed) ? parsed : [parsed]);
@@ -104,19 +106,29 @@ export async function restoreWodis(store, text) {
 
 const LOAD_UNITS = ['lbs', 'kg'];
 
+const isRecord = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const isText = (v) => v == null || typeof v === 'string';
+const isTextList = (v) => v == null || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+
+// One empty entry in a set list or a rep list stops every screen that reads it.
+const validSet = (set) => isRecord(set)
+  && (set.reps == null || (Array.isArray(set.reps) && set.reps.every(isRecord)));
+
 // A session document from a file is written only once its shape checks out:
 // an id that is a string (or absent, fromWODIS assigns one), a start that
 // parses as a date, exercises as an array with a string name and a sets
-// array on each, and a load unit from the whitelist (absent falls back to
-// the app default). Anything else is counted as invalid and left out.
+// array on each, every set and rep a record, notes as text, and a load unit
+// from the whitelist (absent falls back to the app default). Anything else is
+// counted as invalid and left out.
 function validSessionDoc(raw) {
   const s = raw && raw.session;
   if (!s || typeof s !== 'object') return false;
   if (s.id != null && typeof s.id !== 'string') return false;
   if (typeof s.started_at !== 'string' || Number.isNaN(Date.parse(s.started_at))) return false;
-  if (!Array.isArray(s.exercises)) return false;
+  if (!Array.isArray(s.exercises) || !isText(s.notes)) return false;
   for (const ex of s.exercises) {
     if (!ex || typeof ex.display_name !== 'string' || !Array.isArray(ex.sets)) return false;
+    if (!isText(ex.notes) || !ex.sets.every(validSet)) return false;
   }
   if (s.load_unit == null) s.load_unit = DEFAULT_LOAD_UNIT;
   return LOAD_UNITS.includes(s.load_unit);
@@ -219,18 +231,24 @@ async function applyRenames(store, list) {
   return { renames, renameSessions, skipped };
 }
 
+// What the screens read off a lift profile has to be what they expect: a name,
+// a note that is text, and muscles as lists of words.
+const validProfile = (p) => isRecord(p) && typeof p.name === 'string' && !!p.name && isText(p.notes)
+  && (p.muscles == null || (isRecord(p.muscles) && isTextList(p.muscles.major) && isTextList(p.muscles.minor)));
+
 // Newer updated_at wins; a hand-edited profile on the device never loses to a
 // stale seed file.
 async function restoreProfiles(store, list) {
   let profilesAdded = 0;
   let profilesUpdated = 0;
   let skipped = 0;
+  let invalid = 0;
   for (const p of list) {
-    if (!p || !p.name || typeof p.name !== 'string') { skipped += 1; continue; }
+    if (!validProfile(p)) { invalid += 1; continue; }
     const existing = await store.getProfile(p.name);
     if (!existing) { await store.saveProfile(p); profilesAdded += 1; continue; }
     if ((p.updated_at || '') > (existing.updated_at || '')) { await store.saveProfile(p); profilesUpdated += 1; }
     else skipped += 1;
   }
-  return { profilesAdded, profilesUpdated, skipped };
+  return { profilesAdded, profilesUpdated, skipped, invalid };
 }

@@ -228,6 +228,14 @@ export function fmtDuration(sec) {
   return hh ? `${hh}:${p(mm)}:${p(ss)}` : `${mm}:${p(ss)}`;
 }
 
+// A second tap on Log lands on whatever has just slid under the thumb, which is
+// the new row's own controls. They ignore taps for this long after the row is
+// logged. A stopgap until Log stays in one place.
+const HOLD_MS = 700;
+const heldUntil = new WeakMap();
+export function holdRow(row) { heldUntil.set(row, performance.now() + HOLD_MS); }
+export function rowHeld(row) { return performance.now() < (heldUntil.get(row) || 0); }
+
 export function toast(msg) {
   let el = document.getElementById('toast');
   if (!el) {

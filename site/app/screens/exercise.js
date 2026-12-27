@@ -2,7 +2,7 @@
 // drill into a set's per-rep detail, and a History tab showing this exercise
 // across earlier sessions. Timed work (bike, ropes) logs duration sets instead.
 import { h, clear } from '../dom.js';
-import { bottomNav, formatLongDate, fmtDuration, medal, recordLine, openSheet, toast, recsOn, setRecsOn } from '../ui.js';
+import { bottomNav, formatLongDate, fmtDuration, medal, recordLine, openSheet, toast, recsOn, setRecsOn, holdRow, rowHeld } from '../ui.js';
 import {
   findExercise, addSet, setSummary, exerciseSetSummary,
   isDurationSet, setDuration, addDurationSet, localISO,
@@ -93,10 +93,11 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
   async function confirmPlanned() {
     const plan = currentPlan();
     if (!plan) return;
-    addSet(ex, { load: plan.load, reps_completed: plan.reps });
+    const set = addSet(ex, { load: plan.load, reps_completed: plan.reps });
     stampSuggestion();
     if (ex.sets.length >= plan.total) delete ex._extra.atomic.plan;
     await ctx.store.saveSession(doc);
+    holdRow(set);
     renderBody();
     updateSetNums();
   }
@@ -170,12 +171,15 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
     }
   }
 
+  // A tap on a number selects it, so typing replaces it.
+  const selectAll = (e) => e.target.select();
+
   function renderBody() {
     clear(tbody);
     ex.sets.forEach((set, i) => {
       const del = h('span', {
         class: 'set-delete', html: '&#8722;',
-        onClick: async () => { ex.sets.splice(i, 1); await ctx.store.saveSession(doc); renderBody(); updateSetNums(); },
+        onClick: async () => { if (rowHeld(set)) return; ex.sets.splice(i, 1); await ctx.store.saveSession(doc); renderBody(); updateSetNums(); },
       });
       if (isDurationSet(set)) {
         tbody.append(h('tr', {},
@@ -198,6 +202,7 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
       const setEdit = (field) => h('input', {
         class: 'set-in', type: 'number', inputmode: field === 'load' ? 'decimal' : 'numeric',
         value: field === 'load' ? String(set.load) : String(sum.reps),
+        onFocus: selectAll,
         onChange: async (e) => {
           const n = Number(e.target.value);
           const ok = isFinite(n) && (field === 'load' ? n >= 0 : (Number.isInteger(n) && n > 0));
@@ -214,7 +219,7 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
         h('td', {}, detailed ? String(sum.reps) : setEdit('reps')),
         h('td', {}, h('span', {
           class: 'more-dots' + (detailed ? ' detailed' : ''), html: '⋯',
-          onClick: () => ctx.router.go({ name: 'detail', sessionId, exerciseId, setId: set.id }),
+          onClick: () => { if (!rowHeld(set)) ctx.router.go({ name: 'detail', sessionId, exerciseId, setId: set.id }); },
         })),
         h('td', {}, del)));
       sum.drops.forEach((d) => tbody.append(h('tr', { class: 'drop-row' },
@@ -239,6 +244,7 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
         // suggestion). +/- adjusts how many sets are planned.
         const planEdit = (field) => h('input', {
           class: 'ghost-in', type: 'number', inputmode: 'decimal', value: String(plan[field]),
+          onFocus: selectAll,
           onChange: (e) => {
             const n = Number(e.target.value);
             if (isFinite(n) && n > 0) { plan[field] = n; ctx.store.saveSession(doc); renderBody(); }
@@ -282,8 +288,6 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
     setNumD.textContent = n;
   }
 
-  const selectAll = (e) => e.target.select();
-
   // ── Weight × reps row — prefilled from the last weight set here or last time ──
   const lastWeightSet = [...ex.sets].reverse().find((s) => !isDurationSet(s))
     || (lastPast && [...lastPast.sets].reverse().find((s) => !isDurationSet(s)))
@@ -295,9 +299,10 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
     const reps = parseInt(repsInput.value, 10);
     if (isNaN(reps)) { repsInput.focus(); return; }
     const load = parseFloat(weightInput.value);
-    addSet(ex, { load: isNaN(load) ? 0 : load, reps_completed: reps });
+    const set = addSet(ex, { load: isNaN(load) ? 0 : load, reps_completed: reps });
     stampSuggestion();
     await ctx.store.saveSession(doc);
+    holdRow(set);
     renderBody();
     updateSetNums();
     // Keep the logged values for the next set; select so one tap replaces.
@@ -325,9 +330,10 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
     const secs = (parseInt(hrIn.value, 10) || 0) * 3600 + (parseInt(minIn.value, 10) || 0) * 60 + (parseInt(secIn.value, 10) || 0);
     if (!secs) { minIn.focus(); return; }
     const count = Math.max(1, parseInt(cntIn.value, 10) || 1);
-    for (let i = 0; i < count; i++) addDurationSet(ex, secs);
+    const added = Array.from({ length: count }, () => addDurationSet(ex, secs));
     stampSuggestion(count);
     await ctx.store.saveSession(doc);
+    added.forEach(holdRow);
     renderBody();
     updateSetNums();
     cntIn.value = '1';
@@ -441,13 +447,11 @@ function cueCard(ctx, profile, exName) {
 
 // Per-exercise free-text note (WODIS exercise.notes), mirrors the session note.
 function exerciseNote(ctx, doc, ex) {
-  let t;
   const ta = h('textarea', {
     class: 'note-input', rows: '2', placeholder: "Add a note about today's exercise...",
     onInput: (e) => {
       ex.notes = e.target.value;
-      clearTimeout(t);
-      t = setTimeout(() => ctx.store.saveSession(doc), 400);
+      ctx.store.saveSession(doc); // now, not later: see noteArea in session.js
     },
   });
   ta.value = ex.notes || '';
@@ -511,6 +515,11 @@ function summarizeExposure(past) {
   };
 }
 
+// Adding one stored weight to another leaves float noise (196.6 + 1.2 comes out
+// as 197.79999999999998). Whatever the card says, applies or stamps carries two
+// decimals at most. Only those numbers are rounded; the rule compares as before.
+const r2 = (n) => Math.round(n * 100) / 100;
+
 // All of an exposure's sets the way a person would say them:
 // "100×12, 120×12 and 120×10" or "3 sets of 185×8". Drops ride along in the
 // history cards' notation ("90×4 ↳70×3") and block grouping.
@@ -522,8 +531,8 @@ function humanSets(all) {
     if (prev && !prev.drops.length && !drops.length && prev.load === s.load && prev.reps === s.reps) { prev.count += 1; continue; }
     grouped.push({ load: s.load, reps: s.reps, count: 1, drops });
   }
-  const words = grouped.map((g) => (g.count > 1 ? `${g.count} sets of ${g.load}×${g.reps}` : `${g.load}×${g.reps}`)
-    + g.drops.map((d) => ` ↳${d.load}×${d.reps}`).join(''));
+  const words = grouped.map((g) => (g.count > 1 ? `${g.count} sets of ${r2(g.load)}×${g.reps}` : `${r2(g.load)}×${g.reps}`)
+    + g.drops.map((d) => ` ↳${r2(d.load)}×${d.reps}`).join(''));
   if (words.length <= 1) return words[0] || '';
   return words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
 }
@@ -577,17 +586,20 @@ function computeNext(hist, plan) {
     || mode(exposures.slice(0, 6).map((x) => x.e.all.length)) || last.e.all.length;
 
   const inc = learnIncrement(exposures);
+  const top = r2(last.e.top);
+  const up = r2(last.e.top + inc);
+  const down = r2(last.e.top - inc);
   const cleanMaxes = exposures.slice(0, 6).filter((x) => !x.e.dirty).map((x) => Math.max(...x.e.reps));
   const target = (plan && plan.reps) || mode(cleanMaxes) || Math.max(...last.e.reps);
   const planned = !!(plan && plan.reps);
   const gapDays = Math.floor((Date.now() - Date.parse(last.when)) / 86400000);
 
   if (gapDays > 84) {
-    const load = Math.max(inc, Math.round((last.e.top * 0.85) / inc) * inc);
+    const load = r2(Math.max(inc, Math.round((last.e.top * 0.85) / inc) * inc));
     return { label: 'Restart light', value: `~${load}`, load, reason: `${Math.round(gapDays / 7)} weeks since you last did this. Old numbers go stale, so start easy. You'll be back fast. (Layoff sizing is a heuristic, not tested evidence.)` };
   }
   if (gapDays > 28) {
-    return { label: 'Hold', value: `${last.e.top} × ${target}`, load: last.e.top, reps: target, planSets, planned, wild: last.e.top + inc, reason: `${Math.round(gapDays / 7)} weeks since you last did this. Strength holds about 4 weeks, so repeat it once before advancing.` };
+    return { label: 'Hold', value: `${top} × ${target}`, load: top, reps: target, planSets, planned, wild: up, reason: `${Math.round(gapDays / 7)} weeks since you last did this. Strength holds about 4 weeks, so repeat it once before advancing.` };
   }
   // Too heavy: no set at the top weight reached the target, so the load is
   // ahead of the plan. Size the step down by rep math (Epley: reps trade for
@@ -600,22 +612,22 @@ function computeNext(hist, plan) {
     const estMax = last.e.top * (1 + best / 30);
     let load = Math.round((estMax / (1 + target / 30)) / inc) * inc;
     if (load >= last.e.top) load = last.e.top - inc;
-    load = Math.max(load, inc);
-    return { label: 'Too heavy', value: `${load} × ${target}`, load, reps: target, planSets, planned, reason: `${did}. The target at ${last.e.top} is ${target} reps on every set and your best set got ${best}. ${best} at ${last.e.top} is about the same strength as ${target} at ${load}, so go down and take every set.` };
+    load = r2(Math.max(load, inc));
+    return { label: 'Too heavy', value: `${load} × ${target}`, load, reps: target, planSets, planned, reason: `${did}. The target at ${top} is ${target} reps on every set and your best set got ${best}. ${best} at ${top} is about the same strength as ${target} at ${load}, so go down and take every set.` };
   }
   if (last.e.dirty) {
-    return { label: 'Repeat', value: `${last.e.top} × ${target}`, load: last.e.top, reps: target, planSets, planned, reason: `${did}, but the ${last.e.top} sets included ${flagsPhrase(last.e.flags)}. Earn it clean first.` };
+    return { label: 'Repeat', value: `${top} × ${target}`, load: top, reps: target, planSets, planned, reason: `${did}, but the ${top} sets included ${flagsPhrase(last.e.flags)}. Earn it clean first.` };
   }
   if (last.e.reps.every((r) => r >= target)) {
-    return { label: 'Progress', value: `${last.e.top + inc} × ${target}`, load: last.e.top + inc, reps: target, planSets, planned, reason: `${did}, all clean, ${ago}. Every set at ${last.e.top} hit ${target} reps, so move up.` };
+    return { label: 'Progress', value: `${up} × ${target}`, load: up, reps: target, planSets, planned, reason: `${did}, all clean, ${ago}. Every set at ${top} hit ${target} reps, so move up.` };
   }
   const p1 = exposures[1];
   const p2 = exposures[2];
   if (p1 && p2 && p1.e.top === last.e.top && p2.e.top === last.e.top
       && last.e.totalReps < p1.e.totalReps && p1.e.totalReps < p2.e.totalReps) {
-    return { label: 'Step back', value: `${last.e.top - inc} × ${target}`, load: last.e.top - inc, reps: target, planSets, planned, reason: `Your total reps at ${last.e.top} have dropped three sessions in a row: ${p2.e.totalReps}, then ${p1.e.totalReps}, then ${last.e.totalReps}. Step back and rebuild.` };
+    return { label: 'Step back', value: `${down} × ${target}`, load: down, reps: target, planSets, planned, reason: `Your total reps at ${top} have dropped three sessions in a row: ${p2.e.totalReps}, then ${p1.e.totalReps}, then ${last.e.totalReps}. Step back and rebuild.` };
   }
-  return { label: 'Repeat', value: `${last.e.top} × ${target}`, load: last.e.top, reps: target, planSets, planned, wild: last.e.top + inc, reason: `${did}. The target at ${last.e.top}${last.e.hadLighter ? ', your top weight,' : ''} is ${target} reps on every set. Not quite there, so run it back.` };
+  return { label: 'Repeat', value: `${top} × ${target}`, load: top, reps: target, planSets, planned, wild: up, reason: `${did}. The target at ${top}${last.e.hadLighter ? ', your top weight,' : ''} is ${target} reps on every set. Not quite there, so run it back.` };
 }
 
 // Design D: scoreboard verdict + wildcard permission line + Apply.

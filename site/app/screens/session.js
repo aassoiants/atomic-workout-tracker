@@ -68,14 +68,15 @@ function rollupStat(value, label, accent) {
     h('div', { class: 'sr-label' }, label));
 }
 
+// A note is saved on every key, never on a timer. A save that runs later holds
+// the session as it was when typing started, and writes over what was logged in
+// between; and a screen opened in between never sees the note.
 function noteArea(ctx, doc) {
-  let t;
   const ta = h('textarea', {
     class: 'note-input', rows: '2', placeholder: "Add a note about today's session...",
     onInput: (e) => {
       doc.session.notes = e.target.value;
-      clearTimeout(t);
-      t = setTimeout(() => ctx.store.saveSession(doc), 400);
+      ctx.store.saveSession(doc);
     },
   });
   ta.value = doc.session.notes || '';

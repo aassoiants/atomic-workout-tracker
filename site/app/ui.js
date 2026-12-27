@@ -131,6 +131,10 @@ export function getAge() {
   } catch (_) { return null; }
 }
 
+// These boxes come filled with the saved number: a tap selects it, so typing
+// replaces it.
+const selectAll = (e) => e.target.select();
+
 export function standardsLensCard() {
   const chips = {};
   const select = (key) => {
@@ -148,6 +152,7 @@ export function standardsLensCard() {
   const age = h('input', {
     class: 'bw-input', type: 'number', inputmode: 'numeric', placeholder: 'Age (optional)',
     value: getAge() ? String(getAge()) : '',
+    onFocus: selectAll,
     onChange: (e) => {
       const a = parseInt(e.target.value, 10);
       try {
@@ -167,6 +172,7 @@ export function bodyweightCard(ctx) {
   const input = h('input', {
     class: 'bw-input', type: 'number', inputmode: 'decimal',
     placeholder: 'Bodyweight', value: cur ? String(cur.v) : '',
+    onFocus: selectAll,
   });
   const unitBtns = {};
   const setUnit = (u) => {

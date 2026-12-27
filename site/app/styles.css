@@ -737,10 +737,28 @@ body {
 
 /* ── Duration (timed) sets ── */
 .dur-cell { text-align: center; }
-.dur-row { gap: 5px; }
+.dur-row { flex-direction: column; align-items: stretch; gap: 10px; }
+.dur-top { display: flex; align-items: center; gap: 5px; }
 .dur-row .set-num { min-width: 18px; }
-.dur-row .dur-field { width: 46px; padding: 10px 2px; }
+.dur-row .dur-field { width: 46px; min-width: 0; padding: 10px 2px; }
 .dur-sep { color: var(--text-secondary); font-weight: 700; }
+/* Incline and speed: the timed row's second line, their columns in the set
+   table, and the phrase after a time in the history and session cards. */
+.dur-settings { display: flex; align-items: center; gap: 6px; padding-left: 23px; }
+.dur-settings .cfg-field { width: 52px; padding: 10px 2px; }
+.cfg-label { font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-secondary); }
+.cfg-label.cfg-next { margin-left: 12px; }
+.cfg-unit { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.set-table.has-settings thead th:nth-child(4) { width: auto; }
+.cfg-cell { display: inline-flex; align-items: center; gap: 3px; }
+.cfg-cell .set-in { width: 46px; padding: 5px 4px; }
+.cfg-cell .set-in:placeholder-shown { border-color: var(--border); }
+.hc-settings { color: var(--text-secondary); margin-left: 10px; white-space: nowrap; }
+.ec-settings { opacity: 0.8; }
+@media (max-width: 380px) {
+  .dur-settings { padding-left: 0; }
+  .cfg-label.cfg-next { margin-left: 6px; }
+}
 .mode-toggle {
   display: block; margin: 12px auto 0;
   background: none; border: none;

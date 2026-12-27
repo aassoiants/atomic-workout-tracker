@@ -113,6 +113,34 @@ export function setRecsOn(on) {
   } catch (_) { /* device pref only */ }
 }
 
+// ── Speed unit ─────────────────────────────────────────────────────────────
+// mph or km/h for the speed of timed work. A device setting, like the theme,
+// and null until someone picks: a speed already in the record carries its own
+// unit, so the logging row can follow the record until then.
+export function speedUnit() {
+  try {
+    const u = localStorage.getItem('atomic-speed-unit');
+    return u === 'mph' || u === 'kmh' ? u : null;
+  } catch (_) { return null; }
+}
+
+export function setSpeedUnit(u) {
+  try { localStorage.setItem('atomic-speed-unit', u === 'kmh' ? 'kmh' : 'mph'); }
+  catch (_) { /* device pref only */ }
+}
+
+export const speedUnitLabel = (u) => (u === 'kmh' ? 'km/h' : 'mph');
+
+// The settings of a timed set as one phrase, incline first: "6% · 3 mph".
+// Empty when the set carries neither.
+export function fmtSettings(s) {
+  if (!s) return '';
+  const parts = [];
+  if (s.incline != null) parts.push(`${s.incline}%`);
+  if (s.speed != null) parts.push(`${s.speed} ${speedUnitLabel(s.speedUnit)}`);
+  return parts.join(' · ');
+}
+
 // ── Standards lens: sex + age ──────────────────────────────────────────────
 // Device-side viewer settings (localStorage). They parameterize which
 // published reference table a derived view reads; they are not part of the

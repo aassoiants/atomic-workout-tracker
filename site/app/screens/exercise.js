@@ -1,11 +1,15 @@
 // Exercise screen: fast weight x reps logging, with drop sub-rows, a ⋯ to
 // drill into a set's per-rep detail, and a History tab showing this exercise
-// across earlier sessions. Timed work (bike, ropes) logs duration sets instead.
+// across earlier sessions. Timed work (bike, ropes, a treadmill walk) logs
+// duration sets instead, with the machine's incline and speed where it has them.
 import { h, clear } from '../dom.js';
-import { bottomNav, formatLongDate, fmtDuration, medal, recordLine, openSheet, toast, recsOn, setRecsOn, holdRow, rowHeld } from '../ui.js';
+import {
+  bottomNav, formatLongDate, fmtDuration, medal, recordLine, openSheet, toast, recsOn, setRecsOn, holdRow, rowHeld,
+  speedUnit, speedUnitLabel, fmtSettings,
+} from '../ui.js';
 import {
   findExercise, addSet, setSummary, exerciseSetSummary,
-  isDurationSet, setDuration, addDurationSet, localISO,
+  isDurationSet, setDuration, addDurationSet, timedSettings, setTimedSettings, localISO,
 } from '../model.js';
 import { normalizeName, resolvePlan, fmtRest, fmtRir } from '../plan.js';
 import { recordMoments } from '../rollups.js';
@@ -153,22 +157,19 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
 
   const thLoad = h('th', {}, unit === 'kg' ? 'Kg' : 'Lbs');
   const thReps = h('th', {}, 'Reps');
+  const thMore = h('th', {});
   const tbody = h('tbody');
   const table = h('table', { class: 'set-table' },
     h('thead', {}, h('tr', {},
-      h('th', {}, 'Set'), thLoad, thReps, h('th', {}), h('th', {}))),
+      h('th', {}, 'Set'), thLoad, thReps, thMore, h('th', {}))),
     tbody);
 
+  // A timed set has a column each for its incline and its speed.
   function renderHead() {
-    if (durationMode) {
-      thLoad.textContent = 'Time';
-      thLoad.setAttribute('colspan', '2');
-      thReps.style.display = 'none';
-    } else {
-      thLoad.textContent = unit === 'kg' ? 'Kg' : 'Lbs';
-      thLoad.removeAttribute('colspan');
-      thReps.style.display = '';
-    }
+    table.classList.toggle('has-settings', durationMode || ex.sets.some(isDurationSet));
+    thLoad.textContent = durationMode ? 'Time' : (unit === 'kg' ? 'Kg' : 'Lbs');
+    thReps.textContent = durationMode ? 'Incline' : 'Reps';
+    thMore.textContent = durationMode ? 'Speed' : '';
   }
 
   // A tap on a number selects it, so typing replaces it.
@@ -182,10 +183,31 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
         onClick: async () => { if (rowHeld(set)) return; ex.sets.splice(i, 1); await ctx.store.saveSession(doc); renderBody(); updateSetNums(); },
       });
       if (isDurationSet(set)) {
+        // Incline and speed stay editable in place after logging, like a
+        // weight or a rep count: a walk logged without them, today's or one
+        // from a past session, takes them here. An emptied field clears the
+        // fact. A speed keeps the unit it was saved in.
+        const cfg = timedSettings(set);
+        const cellUnit = cfg.speedUnit || rowUnit;
+        const shown = (field) => (cfg[field] == null ? '' : String(cfg[field]));
+        const cfgEdit = (field, label) => h('input', {
+          class: 'set-in', type: 'number', inputmode: 'decimal', step: 'any',
+          value: shown(field), placeholder: ' ', 'aria-label': `Set ${i + 1}: ${label}`,
+          onFocus: selectAll,
+          onChange: async (e) => {
+            const raw = e.target.value.trim();
+            const n = raw === '' ? null : Number(raw);
+            if (n != null && !(Number.isFinite(n) && (field === 'incline' || n > 0))) { e.target.value = shown(field); return; }
+            cfg[field] = n;
+            setTimedSettings(set, { incline: cfg.incline, speed: cfg.speed, speedUnit: cellUnit });
+            await ctx.store.saveSession(doc);
+          },
+        });
         tbody.append(h('tr', {},
           h('td', { class: 'set-num-cell' }, String(i + 1)),
-          h('td', { colspan: '2', class: 'dur-cell' }, fmtDuration(setDuration(set))),
-          h('td', {}),
+          h('td', { class: 'dur-cell' }, fmtDuration(setDuration(set))),
+          h('td', {}, h('span', { class: 'cfg-cell' }, cfgEdit('incline', 'incline, percent'), h('span', { class: 'cfg-unit' }, '%'))),
+          h('td', {}, h('span', { class: 'cfg-cell' }, cfgEdit('speed', `speed, ${speedUnitLabel(cellUnit)}`), h('span', { class: 'cfg-unit' }, speedUnitLabel(cellUnit)))),
           h('td', {}, del)));
         return;
       }
@@ -278,6 +300,7 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
     }
     updateLogCard();
     refreshRecords();
+    renderHead();
   }
 
   const setNumW = h('span', { class: 'set-num' }, '');
@@ -326,11 +349,27 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
   const secIn = durField(d0 % 60, 'sec');
   const cntIn = h('input', { class: 'input-field dur-field', type: 'number', inputmode: 'numeric', min: '1', value: '1', placeholder: 'sets', onFocus: selectAll });
 
+  // Incline and speed, a second line in the same row, filled in from the same
+  // last timed set. Both optional: left empty, the set saves with its length
+  // alone. The speed is in the unit chosen in More, or the unit the record
+  // last used when nothing is chosen; a speed saved in the other unit is
+  // converted for the field, to one decimal.
+  const s0 = lastDurSet ? timedSettings(lastDurSet) : { incline: null, speed: null, speedUnit: null };
+  const rowUnit = speedUnit() || s0.speedUnit || 'mph';
+  const KM_PER_MILE = 1.609344;
+  const speed0 = s0.speed == null || s0.speedUnit === rowUnit ? s0.speed
+    : Math.round((rowUnit === 'kmh' ? s0.speed * KM_PER_MILE : s0.speed / KM_PER_MILE) * 10) / 10;
+  const cfgField = (val, ph, label) => h('input', { class: 'input-field cfg-field', type: 'number', inputmode: 'decimal', step: 'any', value: val == null ? '' : String(val), placeholder: ph, 'aria-label': label, onFocus: selectAll });
+  const inclineIn = cfgField(s0.incline, '%', 'Incline, percent');
+  const speedIn = cfgField(speed0, speedUnitLabel(rowUnit), `Speed, ${speedUnitLabel(rowUnit)}`);
+
   const logDuration = async () => {
     const secs = (parseInt(hrIn.value, 10) || 0) * 3600 + (parseInt(minIn.value, 10) || 0) * 60 + (parseInt(secIn.value, 10) || 0);
     if (!secs) { minIn.focus(); return; }
     const count = Math.max(1, parseInt(cntIn.value, 10) || 1);
-    const added = Array.from({ length: count }, () => addDurationSet(ex, secs));
+    const num = (input) => { const n = parseFloat(input.value); return Number.isFinite(n) ? n : null; };
+    const settings = { incline: num(inclineIn), speed: num(speedIn), speedUnit: rowUnit };
+    const added = Array.from({ length: count }, () => addDurationSet(ex, secs, settings));
     stampSuggestion(count);
     await ctx.store.saveSession(doc);
     added.forEach(holdRow);
@@ -338,13 +377,17 @@ export async function renderExercise(ctx, sessionId, exerciseId) {
     updateSetNums();
     cntIn.value = '1';
   };
-  cntIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') logDuration(); });
+  [cntIn, inclineIn, speedIn].forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter') logDuration(); }));
 
   const durationRow = h('div', { class: 'input-row dur-row' },
-    setNumD,
-    hrIn, h('span', { class: 'dur-sep' }, ':'), minIn, h('span', { class: 'dur-sep' }, ':'), secIn,
-    h('span', { class: 'input-multiply' }, '×'), cntIn,
-    h('button', { class: 'log-set-btn', onClick: logDuration }, 'Log'));
+    h('div', { class: 'dur-top' },
+      setNumD,
+      hrIn, h('span', { class: 'dur-sep' }, ':'), minIn, h('span', { class: 'dur-sep' }, ':'), secIn,
+      h('span', { class: 'input-multiply' }, '×'), cntIn,
+      h('button', { class: 'log-set-btn', onClick: logDuration }, 'Log')),
+    h('div', { class: 'dur-settings' },
+      h('span', { class: 'cfg-label' }, 'Incline'), inclineIn, h('span', { class: 'cfg-unit' }, '%'),
+      h('span', { class: 'cfg-label cfg-next' }, 'Speed'), speedIn, h('span', { class: 'cfg-unit' }, speedUnitLabel(rowUnit))));
 
   const modeToggle = h('button', { class: 'mode-toggle', onClick: () => { durationMode = !durationMode; applyMode(); } });
   function applyMode() {
@@ -685,7 +728,8 @@ function histCard(s, ex, latest) {
   compressDurations(summary).forEach((t) => sets.append(
     t.dur != null
       ? h('span', { class: 'hc-group' },
-          h('span', { class: 'hc-set' }, (t.n > 1 ? `${t.n} × ` : '') + fmtDuration(t.dur)))
+          h('span', { class: 'hc-set' }, (t.n > 1 ? `${t.n} × ` : '') + fmtDuration(t.dur)),
+          t.cfg ? h('span', { class: 'hc-settings' }, t.cfg) : null)
       : setGroup(t.g, top != null && t.g.load === top)));
   return h('div', { class: 'hist-card' + (latest ? ' latest' : '') },
     h('div', { class: 'hc-top' },
@@ -696,14 +740,16 @@ function histCard(s, ex, latest) {
     ...histNotes(ex).map((n) => h('div', { class: 'hc-note' }, n)));
 }
 
-// Runs of equal durations collapse to one token ("8 × 0:20"); weight sets pass through.
+// Runs of equal durations at the same settings collapse to one token
+// ("8 × 0:20"); weight sets pass through.
 function compressDurations(summary) {
   const out = [];
   for (const g of summary) {
     if (g.duration) {
+      const cfg = fmtSettings(g.settings);
       const last = out[out.length - 1];
-      if (last && last.dur === g.duration) { last.n += 1; continue; }
-      out.push({ dur: g.duration, n: 1 });
+      if (last && last.dur === g.duration && last.cfg === cfg) { last.n += 1; continue; }
+      out.push({ dur: g.duration, n: 1, cfg });
     } else {
       out.push({ g });
     }

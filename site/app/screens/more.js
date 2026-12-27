@@ -1,8 +1,8 @@
 // More: app-level tools that don't belong on the feed. Logging holds the
-// weight recommendation switch, Bodyweight feeds derived views like strength
-// standards, Appearance holds the theme picker.
+// weight recommendation switch, Units the speed unit, Bodyweight feeds derived
+// views like strength standards, Appearance holds the theme picker.
 import { h } from '../dom.js';
-import { bottomNav, bodyweightCard, standardsLensCard, toast, recsOn, setRecsOn } from '../ui.js';
+import { bottomNav, bodyweightCard, standardsLensCard, toast, recsOn, setRecsOn, speedUnit, setSpeedUnit, speedUnitLabel } from '../ui.js';
 import { setNextHidden } from './library.js';
 
 const THEMES = [
@@ -84,6 +84,31 @@ function loggingCard(ctx, silenced) {
     h('div', { class: 'bw-sub' }, 'The switch is for this device. Silenced lifts follow your record.'));
 }
 
+// A unit is picked here, never guessed from another unit. Today that is the
+// speed of timed work; the choice is for this device and for new entries.
+function unitsCard() {
+  const btns = {};
+  const select = (u) => {
+    setSpeedUnit(u);
+    for (const k of Object.keys(btns)) {
+      btns[k].classList.toggle('on', k === u);
+      btns[k].setAttribute('aria-pressed', String(k === u));
+    }
+  };
+  const cur = speedUnit() || 'mph';
+  for (const u of ['mph', 'kmh']) {
+    btns[u] = h('button', {
+      class: 'bw-unit' + (u === cur ? ' on' : ''), type: 'button', 'aria-pressed': String(u === cur),
+      onClick: () => select(u),
+    }, speedUnitLabel(u));
+  }
+  return h('div', { class: 'st-card bw-card' },
+    h('div', { class: 'rec-row' },
+      h('div', { class: 'rec-main' }, h('div', { class: 'rec-name' }, 'Speed')),
+      btns.mph, btns.kmh),
+    h('div', { class: 'bw-sub' }, 'For the speed of timed work, like a treadmill walk. This device only. A speed already logged keeps the unit it was logged in.'));
+}
+
 export async function renderMore(ctx) {
   const silenced = (await ctx.store.allProfiles())
     .filter((p) => p.next_hidden)
@@ -91,6 +116,8 @@ export async function renderMore(ctx) {
   const scroll = h('div', { class: 'screen-scroll' },
     h('div', { class: 'feed-head' }, h('div', { class: 'feed-label' }, 'Logging')),
     loggingCard(ctx, silenced),
+    h('div', { class: 'feed-head', style: 'margin-top:22px' }, h('div', { class: 'feed-label' }, 'Units')),
+    unitsCard(),
     h('div', { class: 'feed-head', style: 'margin-top:22px' }, h('div', { class: 'feed-label' }, 'Appearance')),
     appearanceCard(),
     h('div', { class: 'feed-head', style: 'margin-top:22px' }, h('div', { class: 'feed-label' }, 'Bodyweight')),

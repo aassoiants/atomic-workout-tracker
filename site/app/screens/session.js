@@ -2,7 +2,7 @@
 // act: logging is the declaration, and a session closes by going quiet
 // (see isLive in model.js).
 import { h, clear } from '../dom.js';
-import { bottomNav, formatLongDate, formatTime, fmtDuration, TRASH_ICON, sessionNoLabel, medal, openRecordsSheet, recordLine } from '../ui.js';
+import { bottomNav, formatLongDate, formatTime, fmtDuration, fmtSettings, TRASH_ICON, sessionNoLabel, medal, openRecordsSheet, recordLine } from '../ui.js';
 import {
   addExercise, exerciseSetSummary, exerciseCounts,
   sessionTonnage, sessionSetCount, sessionReps, sessionNumber, localISO,
@@ -90,13 +90,14 @@ function exerciseCard(ctx, doc, ex, recs = []) {
   if (!summary.length) {
     summaryEl.append(h('span', { class: 'ec-empty' }, 'No sets logged'));
   } else {
-    // Runs of equal durations collapse to one token ("8 × 0:20").
+    // Runs of equal durations at the same settings collapse to one token ("8 × 0:20").
     const toks = [];
     summary.forEach((set) => {
       if (set.duration) {
+        const cfg = fmtSettings(set.settings);
         const last = toks[toks.length - 1];
-        if (last && last.dur === set.duration) { last.n += 1; return; }
-        toks.push({ dur: set.duration, n: 1 });
+        if (last && last.dur === set.duration && last.cfg === cfg) { last.n += 1; return; }
+        toks.push({ dur: set.duration, n: 1, cfg });
       } else {
         toks.push({ set });
       }
@@ -110,7 +111,11 @@ function exerciseCard(ctx, doc, ex, recs = []) {
     };
     toks.forEach((t, i) => {
       if (i) summaryEl.append(', ');
-      if (t.dur != null) { summaryEl.append((t.n > 1 ? `${t.n} × ` : '') + fmtDuration(t.dur)); return; }
+      if (t.dur != null) {
+        summaryEl.append((t.n > 1 ? `${t.n} × ` : '') + fmtDuration(t.dur));
+        if (t.cfg) summaryEl.append(h('span', { class: 'ec-settings' }, ` ${t.cfg}`));
+        return;
+      }
       summaryEl.append(`${t.set.load}×${t.set.reps}`);
       const fl = flagText(t.set);
       if (fl) summaryEl.append(h('span', { class: 'ec-flag' }, ` (${fl})`));

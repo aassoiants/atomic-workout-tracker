@@ -78,8 +78,37 @@ export function setDuration(set) {
   return isDurationSet(set) ? Number(set._extra.atomic.duration_seconds) || 0 : 0;
 }
 
-export function addDurationSet(exercise, seconds) {
+// Incline and speed are facts about timed work on a machine (a treadmill walk),
+// both optional, stored beside the length. The speed's unit is part of its
+// field name (speed_mph or speed_kmh), so the file says which one was logged.
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+export function timedSettings(set) {
+  const a = (set._extra && set._extra.atomic) || {};
+  const speedUnit = isNum(a.speed_mph) && a.speed_mph > 0 ? 'mph'
+    : (isNum(a.speed_kmh) && a.speed_kmh > 0 ? 'kmh' : null);
+  return {
+    incline: isNum(a.incline_percent) ? a.incline_percent : null,
+    speed: speedUnit ? a['speed_' + speedUnit] : null,
+    speedUnit,
+  };
+}
+
+// Writes a timed set's incline and speed, at logging or when a logged set is
+// corrected or filled in later. A value left out or null clears that field.
+export function setTimedSettings(set, { incline = null, speed = null, speedUnit = 'mph' } = {}) {
+  const a = set._extra.atomic;
+  delete a.incline_percent;
+  delete a.speed_mph;
+  delete a.speed_kmh;
+  if (isNum(incline)) a.incline_percent = incline;
+  if (isNum(speed) && speed > 0) a[speedUnit === 'kmh' ? 'speed_kmh' : 'speed_mph'] = speed;
+  return set;
+}
+
+export function addDurationSet(exercise, seconds, settings = {}) {
   const set = { id: newId(), load: 0, reps_completed: 0, _extra: { atomic: { duration_seconds: Math.max(0, Math.round(seconds)) } } };
+  setTimedSettings(set, settings);
   exercise.sets.push(set);
   return set;
 }
@@ -186,7 +215,7 @@ export function sessionReps(doc) {
 // { load, reps, assisted, partial, failed, drops:[{load, reps, assisted, partial, failed}] }
 export function setSummary(set) {
   if (isDurationSet(set)) {
-    return { load: 0, reps: 0, duration: setDuration(set), assisted: 0, partial: 0, failed: 0, drops: [] };
+    return { load: 0, reps: 0, duration: setDuration(set), settings: timedSettings(set), assisted: 0, partial: 0, failed: 0, drops: [] };
   }
   const mainLoad = Number(set.load);
   if (!Array.isArray(set.reps) || !set.reps.length) {

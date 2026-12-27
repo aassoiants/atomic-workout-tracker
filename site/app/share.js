@@ -4,7 +4,7 @@
 // (external stylesheets don't apply inside an <svg><foreignObject>).
 import { h } from './dom.js';
 import { sessionTonnage, sessionSetCount, sessionReps, sessionNumber, setTonnage, exerciseSetSummary } from './model.js';
-import { toast, fmtDuration, MEDAL_ICON, recordValue } from './ui.js';
+import { toast, fmtDuration, fmtSettings, MEDAL_ICON, recordValue } from './ui.js';
 import { recordMoments } from './rollups.js';
 
 const X = '×';      // ×
@@ -105,19 +105,23 @@ function setTokens(set) {
 function exSetsHtml(ex) {
   const summary = exerciseSetSummary(ex);
   if (!summary.length) return '<span class="shc-empty">No sets logged</span>';
-  // Runs of equal durations collapse to one token ("8 × 0:20").
+  // Runs of equal durations at the same settings collapse to one token ("8 × 0:20").
   const out = [];
   for (const g of summary) {
     if (g.duration) {
+      const cfg = fmtSettings(g.settings);
       const last = out[out.length - 1];
-      if (last && last.dur === g.duration) { last.n += 1; continue; }
-      out.push({ dur: g.duration, n: 1 });
+      if (last && last.dur === g.duration && last.cfg === cfg) { last.n += 1; continue; }
+      out.push({ dur: g.duration, n: 1, cfg });
     } else {
       out.push({ html: setTokens(g) });
     }
   }
   return out
-    .map((o) => (o.dur != null ? `<span class="shc-tok">${o.n > 1 ? o.n + ' ' + X + ' ' : ''}${fmtDuration(o.dur)}</span>` : o.html))
+    .map((o) => (o.dur != null
+      ? `<span class="shc-tok">${o.n > 1 ? o.n + ' ' + X + ' ' : ''}${fmtDuration(o.dur)}</span>`
+        + (o.cfg ? ` <span class="shc-tok shc-flag">${esc(o.cfg)}</span>` : '')
+      : o.html))
     .join(', ');
 }
 

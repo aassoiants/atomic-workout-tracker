@@ -3,7 +3,7 @@
 // order) is a device preference in localStorage. Cards state data and never
 // explain themselves; outside yardsticks carry a visible tag.
 import { h } from '../dom.js';
-import { bottomNav, toast } from '../ui.js';
+import { bottomNav, toast, openOverlay } from '../ui.js';
 import {
   MUSCLES, GROWTH_RANGES, sessionFacts, trainedDays, runHistogram, weeklyAgg,
   weekKey, weekSeq, daysAgo, muscleMap, muscleWeekly, recordFeed,
@@ -450,8 +450,8 @@ export async function renderStats(ctx) {
         sheetBody.append(h('div', { class: 'st-pick' }, h('div', { class: 'st-pick-name' }, w.name), btn));
       }
     }
-    const overlay = h('div', { class: 'st-sheet-wrap' }, h('div', { class: 'st-sheet-bg', onClick: () => overlay.remove() }), sheetBody);
-    document.body.appendChild(overlay);
+    const overlay = h('div', { class: 'st-sheet-wrap' }, h('div', { class: 'st-sheet-bg', onClick: () => close() }), sheetBody);
+    const close = openOverlay(overlay);
   }
 
   // Drag to reorder in edit mode. Listeners live on window, not the handle:

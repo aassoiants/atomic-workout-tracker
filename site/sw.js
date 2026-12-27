@@ -1,5 +1,5 @@
 // Atomic service worker — precache the app shell so the gym works in airplane mode.
-const CACHE = 'atomic-v62';
+const CACHE = 'atomic-v63';
 const ASSETS = [
   './',
   './index.html',

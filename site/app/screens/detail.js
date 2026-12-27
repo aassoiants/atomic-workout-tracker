@@ -1,7 +1,7 @@
 // Per-rep detail: each rep its own row with its own load and flags.
 // Failure maps to WODIS completed:false; assisted/partial are rep flags.
 import { h, clear } from '../dom.js';
-import { bottomNav, holdRow, rowHeld } from '../ui.js';
+import { bottomNav, holdRow, rowHeld, openOverlay } from '../ui.js';
 import { findExercise, setReps, syncSet } from '../model.js';
 
 const FLAGS = [
@@ -42,7 +42,7 @@ export async function renderDetail(ctx, sessionId, exerciseId, setId) {
   const renderTitle = () => { title.innerHTML = `Set ${setIndex} &middot; <span class="rep-count">${reps.length} Reps</span>`; };
 
   let popover = null;
-  const closePopover = () => { if (popover) { popover.remove(); popover = null; } };
+  const closePopover = () => { if (popover) { popover._close(); popover = null; } };
   const save = () => { setReps(set, reps); syncSet(set); ctx.store.saveSession(doc); };
 
   function repRow(rep, i) {
@@ -63,7 +63,8 @@ export async function renderDetail(ctx, sessionId, exerciseId, setId) {
   }
 
   function togglePopover(row, rep, renderFlags) {
-    if (popover && popover._row === row) { closePopover(); return; }
+    // The back gesture closes the menu without coming through here.
+    if (popover && popover.isConnected && popover._row === row) { closePopover(); return; }
     closePopover();
     const pop = h('div', { class: 'flag-popover' });
     pop._row = row;
@@ -78,7 +79,7 @@ export async function renderDetail(ctx, sessionId, exerciseId, setId) {
       } }, h('span', { class: 'pi-icon', html: f.icon }), f.label);
       pop.append(item);
     });
-    row.appendChild(pop);
+    pop._close = openOverlay(pop, { parent: row });
     popover = pop;
   }
 

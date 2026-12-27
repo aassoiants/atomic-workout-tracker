@@ -39,16 +39,45 @@ export function recordLine(rec, { lead = '', was = true } = {}) {
   return h('div', { class: 'rl' }, h('div', { class: 'rl-name' }, medal(), rec.type), of);
 }
 
+// ── Overlays ─────────────────────────────────────────────────────────────────
+// Every sheet and popover is mounted here, so there is one list of what is
+// open. The router (main.js) keeps a history entry for each, which is what lets
+// the back gesture close the top one and nothing else.
+const overlays = []; // close functions, the top one last
+let overlaysChanged = () => {};
+
+export function onOverlaysChanged(fn) { overlaysChanged = fn; }
+export function overlayCount() { return overlays.length; }
+export function closeOverlaysAbove(n) { while (overlays.length > n) overlays[overlays.length - 1](); }
+// A popover sits inside its screen, so it leaves when that screen is redrawn.
+export function closeOverlaysIn(node) { for (const close of [...overlays]) if (node.contains(close.el)) close(); }
+
+// Mount an overlay and get back the one function that closes it.
+export function openOverlay(el, { parent = document.body, escape = false } = {}) {
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => {
+    const i = overlays.indexOf(close);
+    if (i < 0) return;
+    overlays.splice(i, 1);
+    el.remove();
+    document.removeEventListener('keydown', onKey);
+    overlaysChanged();
+  };
+  if (escape) document.addEventListener('keydown', onKey);
+  parent.appendChild(el);
+  close.el = el;
+  overlays.push(close);
+  overlaysChanged();
+  return close;
+}
+
 // A bottom sheet over a dimmed screen; a tap outside it or Escape closes it.
 // `build` is handed the close function and returns the sheet element.
 export function openSheet(build) {
   const overlay = h('div', { class: 'sheet-overlay', onClick: (e) => { if (e.target === overlay) close(); } });
-  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', onKey);
-  const sheet = build(close);
+  const sheet = build(() => close());
   overlay.append(sheet);
-  document.body.appendChild(overlay);
+  const close = openOverlay(overlay, { escape: true });
   return sheet;
 }
 
@@ -79,10 +108,10 @@ export function bottomNav(active, ctx) {
     h('div', { class: 'nav-item' + (active === key ? ' active' : ''), onClick: onClick || null },
       h('span', { class: 'nav-icon', html: icon }), label);
   return h('div', { class: 'bottom-nav' },
-    item('feed', '&#9776;', 'Feed', () => ctx.router.go({ name: 'feed' })),
-    item('stats', '&#9638;', 'Stats', () => ctx.router.go({ name: 'stats' })),
-    item('library', '&#9636;', 'Exercises', () => ctx.router.go({ name: 'library' })),
-    item('more', '&#9881;', 'More', () => ctx.router.go({ name: 'more' })),
+    item('feed', '&#9776;', 'Feed', () => ctx.router.tab('feed')),
+    item('stats', '&#9638;', 'Stats', () => ctx.router.tab('stats')),
+    item('library', '&#9636;', 'Exercises', () => ctx.router.tab('library')),
+    item('more', '&#9881;', 'More', () => ctx.router.tab('more')),
   );
 }
 

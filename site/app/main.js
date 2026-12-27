@@ -9,27 +9,81 @@ import { renderDetail } from './screens/detail.js';
 import { renderLibrary, renderExerciseProfile } from './screens/library.js';
 import { renderStats } from './screens/stats.js';
 import { renderMore } from './screens/more.js';
-import { toast, bottomNav } from './ui.js';
+import { toast, bottomNav, overlayCount, closeOverlaysAbove, closeOverlaysIn, onOverlaysChanged } from './ui.js';
 
 const root = document.getElementById('app');
 let route = { name: 'feed' };
 let draft = null; // a new session held in memory; persisted only once it has content
 
-// Mirror every route change into browser history so the Android back
-// button/gesture walks back through screens instead of exiting the PWA.
-// The feed is the root: back from there leaves the app, as it should.
+// Browser history mirrors where the person is, so the Android back gesture and
+// the browser's own back and forward buttons walk the app instead of leaving
+// it. From the bottom up: the feed; one tab, or the steps taken in from the
+// feed; then one entry for each open sheet. The four tabs are places, not
+// steps: moving between them never grows the history.
+let depth = 0; // entries between the feed and the screen being shown
+let at = 0; // entries between the feed and where the browser stands
+let rewinding = false; // a history.go of our own is on its way
+
+// Bring history in line with the screen and the open sheets: walk back over
+// what is left over, push what is missing, else rewrite the entry stood on.
+function syncHistory() {
+  if (rewinding) return;
+  const want = depth + overlayCount();
+  if (want < at) {
+    rewinding = true;
+    history.go(want - at);
+    return;
+  }
+  const entry = () => ({ route, at, sheet: at - depth });
+  if (want === at) history.replaceState(entry(), '');
+  while (at < want) { at += 1; history.pushState(entry(), ''); }
+}
+// Waits for the tap to finish, so a sheet that closes and moves on (picking an
+// exercise) hands its own entry to the screen that follows.
+onOverlaysChanged(() => queueMicrotask(syncHistory));
+
 const router = {
+  // A step further in (a session, a lift, a set, a link out of one of them)
+  // goes on top. The feed is the bottom, so going there walks all the way back.
   go(next) {
     const same = JSON.stringify(next) === JSON.stringify(route);
     if (next.name === 'session' && route.name === 'feed') opened = next.sessionId;
+    if (next.name === 'feed') depth = 0;
+    else if (!same) depth += 1;
     route = next;
-    if (!same) history.pushState(route, '', '');
+    syncHistory();
+    render();
+  },
+  // A tap on the bar below goes to a place, which sits straight on the feed.
+  tab(name) {
+    route = { name };
+    depth = name === 'feed' ? 0 : 1;
+    syncHistory();
     render();
   },
 };
 window.addEventListener('popstate', (e) => {
-  route = e.state || { name: 'feed' };
+  // An entry with no route of ours counts as the feed.
+  const s = e.state && e.state.route ? e.state : { route: { name: 'feed' }, at: 0, sheet: 0 };
+  at = s.at;
+  // Our own walk back has landed: write what belongs on this entry.
+  if (rewinding) {
+    rewinding = false;
+    syncHistory();
+    return;
+  }
+  // Back with a sheet open closes the top one and does nothing else. Forward
+  // into the entry of a sheet since closed steps straight back out.
+  if (s.at - s.sheet === depth && JSON.stringify(s.route) === JSON.stringify(route)) {
+    closeOverlaysAbove(s.sheet);
+    syncHistory();
+    return;
+  }
+  route = s.route;
+  depth = route.name === 'feed' ? 0 : s.at - s.sheet;
+  closeOverlaysAbove(0); // a sheet belongs to the screen it was opened on
   render();
+  syncHistory();
   leaveQuietSession();
 });
 
@@ -48,8 +102,13 @@ async function leaveQuietSession() {
   const doc = (await store.getSession(route.sessionId)) || ctx.draftFor(route.sessionId);
   if (doc && isLive(doc)) return;
   route = { name: 'feed' };
-  history.replaceState(route, '', '');
+  depth = 0;
+  // The quiet entry is replaced first, so nothing returns to it; then history
+  // walks down to the bottom, so back from this feed leaves the app.
+  history.replaceState({ route, at, sheet: 0 }, '');
+  closeOverlaysAbove(0);
   render();
+  syncHistory();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') opened = null;
@@ -154,6 +213,7 @@ async function render() {
   } catch (err) {
     node = errorScreen(err);
   }
+  closeOverlaysIn(root);
   clear(root);
   if (node) root.append(node);
   syncFab();
@@ -224,7 +284,10 @@ async function seedBodyweightLog() {
 }
 
 async function boot() {
-  history.replaceState(route, '', '');
+  // A reload keeps the entries of the page it replaced. It lands on the feed,
+  // so walk down to the bottom entry and back from here leaves the app.
+  at = (history.state && history.state.at) || 0;
+  syncHistory();
   await store.requestPersistence();
   await pruneEmptySessions();
   await closeQuietSessions();

@@ -4,7 +4,7 @@
 // per-number overrides, muscles, note. Overriding any number mutes the bucket
 // selector, so a plan that deviates from the system is visibly a deviation.
 import { h } from '../dom.js';
-import { bottomNav, toast, formatLongDate, getSex, medal, recordValue } from '../ui.js';
+import { bottomNav, toast, formatLongDate, getSex, medal, recordValue, openOverlay } from '../ui.js';
 import { BUCKETS, RIR_CHOICES, normalizeName, resolvePlan, suggestBucket, fmtRest, fmtRir } from '../plan.js';
 import { renameExercise } from '../export.js';
 import { tokenMatch, sessionFacts, exerciseStats, daysAgo, setFacts, bodyweightOn, recordMoments, RECORD_TYPES, RECORD_MIN_PRIOR } from '../rollups.js';
@@ -127,7 +127,8 @@ export async function renderLibrary(ctx) {
 
   // Bottom sheet with the facet grids; chips apply immediately, Done closes.
   function openSheet() {
-    const overlay = h('div', { class: 'picker-overlay', onClick: (e) => { if (e.target === overlay) overlay.remove(); } });
+    const overlay = h('div', { class: 'picker-overlay', onClick: (e) => { if (e.target === overlay) close(); } });
+    let close = null;
     const sheetChips = [];
     const chip = (label, isOn, toggle) => {
       const el = h('span', { class: 'facet-chip', onClick: () => { toggle(); refresh(); } }, label);
@@ -147,14 +148,14 @@ export async function renderLibrary(ctx) {
     overlay.append(h('div', { class: 'picker-sheet facet-sheet' },
       h('div', { class: 'picker-head' },
         h('div', { class: 'picker-title' }, 'Filter'),
-        h('button', { class: 'picker-cancel', onClick: () => overlay.remove() }, 'Done')),
+        h('button', { class: 'picker-cancel', onClick: () => close() }, 'Done')),
       h('div', { class: 'facet-h' }, 'Muscles'),
       h('div', { class: 'facet-grid' }, ...muscleChips),
       h('div', { class: 'facet-h' }, 'Bucket'),
       h('div', { class: 'facet-grid' }, ...bucketChips),
       h('div', { class: 'facet-h' }, 'Plan'),
       h('div', { class: 'facet-grid' }, ...planChips)));
-    document.body.appendChild(overlay);
+    close = openOverlay(overlay);
     refresh();
   }
 

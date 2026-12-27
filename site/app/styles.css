@@ -565,7 +565,7 @@ body {
 .lib-empty { padding: 24px 4px; color: var(--text-tertiary); font-style: italic; font-size: 14px; }
 
 /* ── Exercise profile ── */
-.profile-head { padding-bottom: 0; }
+.profile-head { padding-top: calc(16px + var(--safe-top)); padding-bottom: 0; }
 .profile-back { font-size: 14px; color: var(--text-secondary); cursor: pointer; margin-bottom: 10px; }
 .profile-title { font-size: 24px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
 .profile-sub { font-size: 13px; color: var(--text-tertiary); margin-top: 3px; font-variant-numeric: tabular-nums; }
@@ -602,6 +602,8 @@ body {
 /* ── Import affordances + toast ── */
 .feed-head { display: flex; align-items: center; justify-content: space-between; padding: 0 24px 12px; }
 .feed-head .feed-label { padding: 0; }
+/* A screen that opens on its heading leaves the status bar its room. */
+.screen-scroll > .feed-head:first-child { padding-top: var(--safe-top); }
 .feed-links { display: flex; gap: 16px; }
 .import-link {
   background: none; border: none; cursor: pointer;
@@ -774,7 +776,7 @@ body {
 .input-field[type=number] { -moz-appearance: textfield; }
 
 /* ── Stats screen ── */
-.st-screen { padding: 20px 18px 120px; }
+.st-screen { padding: calc(20px + var(--safe-top)) 18px 120px; }
 .st-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
 .st-title { font-size: 24px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
 .st-edit-btn { font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;

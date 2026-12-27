@@ -4,7 +4,7 @@
 // (external stylesheets don't apply inside an <svg><foreignObject>).
 import { h } from './dom.js';
 import { sessionTonnage, sessionSetCount, sessionReps, sessionNumber, setTonnage, exerciseSetSummary } from './model.js';
-import { toast, fmtDuration, fmtSettings, MEDAL_ICON, recordValue } from './ui.js';
+import { toast, fmtDuration, fmtSettings, MEDAL_ICON, recordValue, openOverlay } from './ui.js';
 import { recordMoments } from './rollups.js';
 
 const X = '×';      // ×
@@ -211,9 +211,7 @@ export async function openSharePreview(ctx, doc) {
   const card = buildShareCard(doc, { number, records });
   const frame = h('div', { class: 'share-card-frame' }, card);
   const overlay = h('div', { class: 'share-overlay', onClick: (e) => { if (e.target === overlay) close(); } });
-  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', onKey);
+  let close = null;
 
   // Phones get a native share sheet; desktop gets clipboard-copy (paste into
   // chat) as the primary, with a plain download as the fallback.
@@ -231,10 +229,10 @@ export async function openSharePreview(ctx, doc) {
   overlay.append(h('div', { class: 'share-sheet' },
     frame,
     h('div', { class: 'share-actions' },
-      h('button', { class: 'share-cancel', onClick: close }, 'Close'),
+      h('button', { class: 'share-cancel', onClick: () => close() }, 'Close'),
       secondary,
       primary)));
-  document.body.appendChild(overlay);
+  close = openOverlay(overlay, { escape: true });
 
   // Scale the full-size card down to fit the viewport for preview.
   requestAnimationFrame(() => {

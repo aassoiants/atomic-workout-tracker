@@ -2,7 +2,7 @@
 // act: logging is the declaration, and a session closes by going quiet
 // (see isLive in model.js).
 import { h, clear } from '../dom.js';
-import { bottomNav, formatLongDate, formatTime, fmtDuration, fmtSettings, TRASH_ICON, sessionNoLabel, medal, openRecordsSheet, recordLine } from '../ui.js';
+import { bottomNav, formatLongDate, formatTime, fmtDuration, fmtSettings, TRASH_ICON, sessionNoLabel, medal, openRecordsSheet, recordLine, openOverlay } from '../ui.js';
 import {
   addExercise, exerciseSetSummary, exerciseCounts,
   sessionTonnage, sessionSetCount, sessionReps, sessionNumber, localISO,
@@ -171,9 +171,7 @@ async function addExerciseFlow(ctx, doc) {
 // a new name and add it.
 function openExercisePicker(names, onPick) {
   const overlay = h('div', { class: 'picker-overlay', onClick: (e) => { if (e.target === overlay) close(); } });
-  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', onKey);
+  let close = null;
 
   const list = h('div', { class: 'picker-list' });
   const input = h('input', { class: 'input-field picker-search', type: 'text', placeholder: 'Search or add an exercise…', autocomplete: 'off' });
@@ -199,9 +197,9 @@ function openExercisePicker(names, onPick) {
   overlay.append(h('div', { class: 'picker-sheet' },
     h('div', { class: 'picker-head' },
       h('span', { class: 'picker-title' }, 'Add exercise'),
-      h('button', { class: 'picker-cancel', onClick: close }, 'Cancel')),
+      h('button', { class: 'picker-cancel', onClick: () => close() }, 'Cancel')),
     input, list));
-  document.body.appendChild(overlay);
+  close = openOverlay(overlay, { escape: true });
   renderList();
   setTimeout(() => input.focus(), 30);
 }
@@ -215,7 +213,8 @@ function toLocalInputValue(iso) {
 }
 
 function editStartTime(ctx, doc) {
-  const overlay = h('div', { class: 'picker-overlay', onClick: (e) => { if (e.target === overlay) overlay.remove(); } });
+  const overlay = h('div', { class: 'picker-overlay', onClick: (e) => { if (e.target === overlay) close(); } });
+  let close = null;
   const input = h('input', { class: 'input-field time-input', type: 'datetime-local', value: toLocalInputValue(doc.session.started_at) });
   const save = async () => {
     const d = new Date(input.value);
@@ -224,16 +223,16 @@ function editStartTime(ctx, doc) {
     s.started_at = localISO(d);
     // Don't persist a session that lazy-save hasn't saved yet (boot would prune it).
     if (s.exercises.length || (s.notes && s.notes.trim())) await ctx.store.saveSession(doc);
-    overlay.remove();
+    close();
     ctx.router.go({ name: 'session', sessionId: s.id });
   };
   overlay.append(h('div', { class: 'picker-sheet time-sheet' },
     h('div', { class: 'picker-head' },
       h('span', { class: 'picker-title' }, 'Session start'),
-      h('button', { class: 'picker-cancel', onClick: () => overlay.remove() }, 'Cancel')),
+      h('button', { class: 'picker-cancel', onClick: () => close() }, 'Cancel')),
     input,
     h('button', { class: 'time-save', onClick: save }, 'Save')));
-  document.body.appendChild(overlay);
+  close = openOverlay(overlay);
 }
 
 async function deleteExercise(ctx, doc, ex) {

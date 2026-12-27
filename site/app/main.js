@@ -196,7 +196,9 @@ const ctx = {
   },
 };
 
+let drawing = 0; // which draw is the latest one asked for
 async function render() {
+  const turn = ++drawing;
   // Leave any open box first: its edit saves on the way out, so the next screen
   // reads the record with the edit in it and never writes over it.
   if (document.activeElement) document.activeElement.blur();
@@ -213,6 +215,10 @@ async function render() {
   } catch (err) {
     node = errorScreen(err);
   }
+  // Screens read the record before they can be drawn, and some read more than
+  // others. An older, slower one must not land on top of the screen asked for
+  // since (a quiet session's logging screen did, over the feed it gave way to).
+  if (turn !== drawing) return;
   closeOverlaysIn(root);
   clear(root);
   if (node) root.append(node);

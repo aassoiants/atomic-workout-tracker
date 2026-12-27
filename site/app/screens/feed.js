@@ -10,8 +10,7 @@ export async function renderFeed(ctx) {
 
   const scroll = h('div', { class: 'screen-scroll' },
     h('div', { class: 'home-header' },
-      h('div', { class: 'home-logo', html: 'AT<span>O</span>MIC' }),
-      h('div', { class: 'home-subtitle' }, 'The rep is the atomic unit')),
+      h('div', { class: 'home-logo', html: 'AT<span>O</span>MIC' })),
     h('div', { class: 'feed-head' },
       h('div', { class: 'feed-label' }, 'Recent Sessions'),
       h('div', { class: 'feed-links' },

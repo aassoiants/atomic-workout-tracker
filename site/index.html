@@ -4,8 +4,10 @@
 <meta charset="UTF-8">
 <!-- Pages cannot send headers, so the policy rides in the page. The sha256 is the
      theme script below; recompute it if that script changes by one byte. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Slrjzssh2rC9dN7jUsgas/dgjNhcz48dF5dDpPLXxMQ='; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Slrjzssh2rC9dN7jUsgas/dgjNhcz48dF5dDpPLXxMQ='; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- Follow the phone's own text size setting; every size in the stylesheet grows from it. -->
+<meta name="text-scale" content="scale">
 <meta name="theme-color" content="#0A0A0F">
 <script>
 // Apply the saved theme before the stylesheet paints; More owns the picker.
@@ -24,9 +26,6 @@ try {
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app/styles.css">
 </head>
 <body>

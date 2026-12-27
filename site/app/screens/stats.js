@@ -310,13 +310,16 @@ function saveLayout(ids) {
 }
 
 // ── card share: clone, inline styles, rasterize, hand to the share sheet ──
+// The picture is the same whatever the phone's text size is set to: the type
+// tokens are pinned at their normal sizes on the frame the card is drawn in.
+const SHARE_TYPE = '--t1:13px; --t2:15px; --t3:17px; --t4:22px; --t5:30px; --b1:13px; --b2:15px; --b3:17px; --b4:22px; --heat:8px; font-size:16px;';
 async function shareCard(widgetEl, title) {
   const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:fixed; left:-10000px; top:0; width:380px; background:#08080C; padding:16px; border-radius:18px; font-family:Outfit,sans-serif; color:#F0F0F5;';
+  wrap.style.cssText = 'position:fixed; left:-10000px; top:0; width:380px; background:#08080C; padding:16px; border-radius:18px; font-family:Outfit,sans-serif; color:#F0F0F5;' + SHARE_TYPE;
   const head = document.createElement('div');
   head.style.cssText = 'display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;';
   head.innerHTML = '<span style="font-size:12px; font-weight:900; letter-spacing:3px; color:#CAFF33">ATOMIC</span>'
-    + `<span style="font-size:10px; color:#4A4A52; letter-spacing:1px">${title}</span>`;
+    + `<span style="font-size:12px; color:#94949F; letter-spacing:1px">${title}</span>`;
   wrap.appendChild(head);
   const clone = widgetEl.cloneNode(true);
   clone.querySelectorAll('.st-x, .st-drag, .st-share').forEach((n) => n.remove());

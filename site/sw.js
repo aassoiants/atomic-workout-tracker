@@ -1,5 +1,5 @@
 // Atomic service worker — precache the app shell so the gym works in airplane mode.
-const CACHE = 'atomic-v64';
+const CACHE = 'atomic-v65';
 const ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,9 @@ const ASSETS = [
   './app/screens/exercise.js',
   './app/screens/library.js',
   './icons/icon.svg',
+  './fonts/outfit-latin.woff2',
+  './fonts/outfit-latin-ext.woff2',
+  './fonts/OFL.txt',
 ];
 
 self.addEventListener('install', (e) => {
